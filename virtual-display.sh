@@ -9,8 +9,8 @@
 #   virtual-display.sh --name MYDISP 800x600  # nama + resolusi
 #   virtual-display.sh --name MYDISP 800x600 30   # nama + resolusi + rate
 #   virtual-display.sh 1280x720 30            # resolusi + rate (nama default)
-#   virtual-display.sh off                    # hapus display (pakai --name kalau kustom)
-#   virtual-display.sh --name MYDISP off      # hapus display bernama MYDISP
+#   virtual-display.sh off                    # hapus SEMUA virtual display
+#   virtual-display.sh --name MYDISP off      # hapus SATU display bernama MYDISP
 #
 # Env override (kalau argumen tidak diberikan):
 #   VIRTUAL_DISPLAY_NAME  (default HEADLESS-1)
@@ -35,6 +35,14 @@ RES="${VIRTUAL_DISPLAY_RES:-1280x720}"
 RATE="${VIRTUAL_DISPLAY_RATE:-60}"
 BACKEND="${VIRTUAL_DISPLAY_BACKEND:-headless}"
 
+# True kalau user eksplisit kasih nama (via --name / env VIRTUAL_DISPLAY_NAME).
+# Dipakai untuk bedakan "off" (hapus SEMUA) vs "off --name X" (hapus satu).
+if [[ -n "${VIRTUAL_DISPLAY_NAME:-}" ]]; then
+    NAME_EXPLICIT=1
+else
+    NAME_EXPLICIT=0
+fi
+
 log() { echo "[virtual-display] $*" >&2; }
 
 usage() {
@@ -49,7 +57,7 @@ args=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --name|-n)
-            NAME="${2:?--name butuh nilai}"; shift 2 ;;
+            NAME="${2:?--name butuh nilai}"; NAME_EXPLICIT=1; shift 2 ;;
         --ws|-w)
             WS="${2:?--ws butuh nilai}"; shift 2 ;;
         --backend|-b)
@@ -77,11 +85,42 @@ fi
 
 # ---------- Hapus mode ----------
 if [[ "$MODE" == "off" ]]; then
-    if hyprctl monitors all 2>/dev/null | grep -q "^Monitor $NAME"; then
-        hyprctl output remove "$NAME"
-        log "removed $NAME"
+    if [[ "$NAME_EXPLICIT" == "1" ]]; then
+        # Hapus SATU display spesifik
+        if hyprctl monitors all 2>/dev/null | grep -q "^Monitor $NAME"; then
+            hyprctl output remove "$NAME"
+            log "removed $NAME"
+        else
+            log "$NAME tidak ada, skip."
+        fi
     else
-        log "$NAME tidak ada, skip."
+        # Hapus SEMUA virtual display.
+        # Virtual display dikenali dari 'make'/'model' kosong (monitor fisik
+        # selalu punya make/model, e.g. 'AU Optronics'). Monitor fisik
+        # (eDP-1, HDMI-A-1, DP-1, dst) TIDAK pernah dihapus.
+        removed=0
+        while read -r vname; do
+            [[ -z "$vname" ]] && continue
+            hyprctl output remove "$vname"
+            log "removed $vname"
+            removed=1
+        done < <(hyprctl -j monitors all 2>/dev/null | python3 -c '
+import json, sys
+try:
+    mons = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for m in mons:
+    make = (m.get("make") or "").strip()
+    model = (m.get("model") or "").strip()
+    name = m.get("name", "")
+    # Virtual display: make + model kosong. Monitor fisik punya make.
+    if not make and not model and name:
+        print(name)
+')
+        if [[ "$removed" == "0" ]]; then
+            log "tidak ada virtual display untuk dihapus."
+        fi
     fi
     exit 0
 fi

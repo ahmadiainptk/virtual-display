@@ -47,9 +47,9 @@ virtual-display.sh --name MYDISP 800x600 30
 # Custom workspace
 virtual-display.sh --ws 7
 
-# Remove a display
-virtual-display.sh off
-virtual-display.sh --name MYDISP off
+# Remove displays
+virtual-display.sh off                    # remove ALL virtual displays
+virtual-display.sh --name MYDISP off      # remove only the display named MYDISP
 
 # Help
 virtual-display.sh --help
@@ -90,6 +90,17 @@ VIRTUAL_DISPLAY_BACKEND=wayland
 The dynamic workspace binding is the key detail: a static
 `workspace = N, monitor:NAME` rule in your Hyprland config can't track a display
 whose name changes, so the script re-binds at runtime instead.
+
+### Removing displays
+
+`off` behaves differently depending on whether you name a display:
+
+- `virtual-display.sh off` removes **all** virtual displays.
+- `virtual-display.sh --name X off` removes only the one named `X`.
+
+Virtual displays are identified by their empty `make`/`model` fields in
+`hyprctl -j monitors all`. Physical monitors (eDP-1, HDMI-A-1, DP-1, ...) always
+carry a `make`/`model`, so they are never touched by `off`.
 
 ## Using it with OBS / Zoom
 
